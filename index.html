@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>(주)더골든트리 뚜레반 마감장 계산기</title>
+  <title>(주)더골든트리 뚜레반 마감장 계산기 (최종본)</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -14,7 +14,7 @@
       --muted: #64748b;
       --accent: #1d4ed8;
       --accent-soft: #eff6ff;
-      --warn-bg: #fef9c3;
+      --warn-bg: #fef08a;
       --ok-bg: #dcfce7;
       --bad-bg: #fee2e2;
     }
@@ -37,7 +37,7 @@
       gap: 10px;
     }
     header h1 { margin: 0; font-size: 17px; }
-    header .sub { font-size: 12px; color: #cbd5e1; }
+    header .sub { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
     .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
     button {
       border: 1px solid var(--line);
@@ -51,13 +51,13 @@
     }
     button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
     button.warn { background: #facc15; color: #0f172a; border-color: #eab308; }
-    button.danger { background: #dc2626; color: #fff; border-color: #dc2626; }
+    button.ghost { background: transparent; color: #e2e8f0; border-color: #475569; }
     button:hover { filter: brightness(0.97); }
 
-    .wrap { max-width: 1380px; margin: 16px auto; padding: 0 16px 40px; }
+    .wrap { max-width: 1420px; margin: 16px auto; padding: 0 16px 48px; }
     .upload-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
       gap: 12px;
       margin-bottom: 14px;
     }
@@ -72,7 +72,7 @@
 
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
       gap: 10px;
       margin-bottom: 14px;
     }
@@ -84,6 +84,7 @@
     }
     .kpi .label { font-size: 12px; color: var(--muted); }
     .kpi .val { font-size: 18px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
     .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
     .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -103,7 +104,8 @@
       gap: 10px;
       margin-bottom: 10px;
     }
-    .toolbar label { font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+    .toolbar-left { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .toolbar label { font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
     input[type="text"], input[type="number"], select {
       border: 1px solid var(--line);
       border-radius: 5px;
@@ -113,7 +115,7 @@
     }
 
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th, td { border: 1px solid var(--line); padding: 6px 8px; }
+    th, td { border: 1px solid var(--line); padding: 6px 8px; vertical-align: middle; }
     th { background: #e2e8f0; text-align: center; font-weight: 700; }
     td.num { text-align: right; font-variant-numeric: tabular-nums; }
     td.center { text-align: center; }
@@ -128,7 +130,7 @@
     }
     .badge.ok { background: var(--ok-bg); color: #166534; }
     .badge.bad { background: var(--bad-bg); color: #991b1b; }
-    .badge.wait { background: var(--warn-bg); color: #854d0e; }
+    .badge.wait { background: #fef9c3; color: #854d0e; }
     .hidden { display: none; }
     .note-box {
       background: var(--accent-soft);
@@ -139,8 +141,19 @@
       font-size: 12px;
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
+      gap: 12px;
       align-items: center;
+      justify-content: space-between;
+    }
+    .err-banner {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      display: none;
     }
   </style>
 </head>
@@ -148,34 +161,37 @@
   <header>
     <div>
       <h1>(주)더골든트리 뚜레반 마감장 계산기</h1>
-      <div class="sub">할증·장려금 선반영 단일 기준 · 시안형 월간 합산/소계 비교 · 미출고·선매입 누적 관리</div>
+      <div class="sub">단일 기준(할증·선장려금 선반영) · 시안형 월간 합산/소계 비교 · 미출고·선매입 누적 관리</div>
     </div>
     <div class="btn-row">
       <button class="warn" id="btnSample">샘플 불러오기</button>
       <button id="btnExport">엑셀(.xlsx) 다운로드</button>
+      <button class="ghost" id="btnResetStorage">누적/사전 초기화</button>
     </div>
   </header>
 
   <div class="wrap">
+    <div class="err-banner" id="errBanner"></div>
+
     <div class="upload-grid">
       <div class="upload-box">
         <strong>[1] 뚜레반 원장 엑셀 업로드</strong>
         <input type="file" id="fileVendor" accept=".xlsx,.xls,.csv" />
-        <div class="meta" id="metaVendor">아직 파일이 없습니다. (컬럼: 날짜, 품번, 품명, 규격, 수량, 단가, 금액, 비고)</div>
+        <div class="meta" id="metaVendor">아직 파일이 없습니다. (날짜, 품번, 품명, 규격, 수량, 단가, 금액, 비고)</div>
       </div>
       <div class="upload-box">
         <strong>[2] 천년경영 엑셀 업로드 (비교용)</strong>
         <input type="file" id="fileErp" accept=".xlsx,.xls,.csv" />
-        <div class="meta" id="metaErp">아직 파일이 없습니다. (컬럼: 날짜, 코드, 상품명, 규격, 수량, 단가, 금액)</div>
+        <div class="meta" id="metaErp">아직 파일이 없습니다. (날짜, 코드/품번, 상품명, 규격, 수량, 단가, 금액)</div>
       </div>
     </div>
 
     <div class="kpi-grid">
-      <div class="kpi"><div class="label">원장 매출(공급가) 합계</div><div class="val" id="kpiSales">0</div></div>
-      <div class="kpi"><div class="label">예상 선장려금 (수금3%+매출2%)</div><div class="val" id="kpiRebate">0</div></div>
-      <div class="kpi"><div class="label">선반영 최종 매입액</div><div class="val" id="kpiFinal">0</div></div>
-      <div class="kpi"><div class="label">미출고·선매입 누적 금액</div><div class="val" id="kpiQueue">0</div></div>
-      <div class="kpi"><div class="label">남은 예수금 (장려금+누적)</div><div class="val" id="kpiDeposit">0</div></div>
+      <div class="kpi"><div class="label">원장 매출(공급가) 합계</div><div class="val" id="kpiSales">0</div><div class="sub">반품·0원 입고 포함</div></div>
+      <div class="kpi"><div class="label">예상 선장려금</div><div class="val" id="kpiRebate">0</div><div class="sub" id="kpiRebateSub">수금 3% + 매출 2%</div></div>
+      <div class="kpi"><div class="label">선반영 최종 매입액</div><div class="val" id="kpiFinal">0</div><div class="sub">장려금·할증 반영 기준</div></div>
+      <div class="kpi"><div class="label">미출고·선매입 누적</div><div class="val" id="kpiQueue">0</div><div class="sub" id="kpiQueueSub">대기 0건</div></div>
+      <div class="kpi"><div class="label">남은 예수금 (예상)</div><div class="val" id="kpiDeposit">0</div><div class="sub">예상 장려금 + 누적 대기</div></div>
     </div>
 
     <div class="tabs">
@@ -188,17 +204,17 @@
     <!-- Tab 1 -->
     <div class="panel" id="t1">
       <div class="toolbar">
-        <div>
-          <label>수금장려금(%) <input type="number" id="rateCollect" value="3" step="0.5" style="width:62px" /></label>
-          <label>매출장려금(%) <input type="number" id="rateSales" value="2" step="0.5" style="width:62px" /></label>
+        <div class="toolbar-left">
+          <label>수금장려금(%) <input type="number" id="rateCollect" value="3" step="0.5" style="width:64px" /></label>
+          <label>매출장려금(%) <input type="number" id="rateSales" value="2" step="0.5" style="width:64px" /></label>
         </div>
-        <div class="meta">할증비율(예: <code>10:1</code>)을 입력하면 할증수량·최종단가·최종금액이 선반영됩니다.</div>
+        <div class="meta">할증비율(예: <code>10:1</code>) 입력 시 할증수량·최종단가·최종금액이 즉시 재계산됩니다.</div>
       </div>
       <table>
         <thead>
           <tr>
             <th>날짜</th><th>품번</th><th>품명</th><th>규격</th>
-            <th>주문</th><th>할증비율</th><th>할증수량</th><th>총수량</th>
+            <th>주문</th><th>할증비율</th><th>할증</th><th>총수량</th>
             <th>원단가</th><th>최종단가</th><th>최종금액</th>
             <th>미출고/선매입</th><th>비고</th>
           </tr>
@@ -207,12 +223,12 @@
       </table>
     </div>
 
-    <!-- Tab 2: 시안형 비교 -->
+    <!-- Tab 2 -->
     <div class="panel hidden" id="t2">
       <div class="toolbar">
-        <div>
+        <div class="toolbar-left">
           <label><input type="checkbox" id="chkOnlyDiff" /> 차이 발생 품목만 보기</label>
-          <label>날짜 허용(±일) <input type="number" id="dateTol" value="3" min="0" max="31" style="width:55px" /></label>
+          <label>검색 <input type="text" id="searchCompare" placeholder="상품명/품번" style="width:150px" /></label>
         </div>
         <div class="meta">뚜레반 수량·금액은 <strong>장려금·할증 선반영 기준</strong>이며, 다중 매입/다중 단가 품목은 <strong>소계</strong> 행을 표시합니다.</div>
       </div>
@@ -233,12 +249,17 @@
       </table>
     </div>
 
-    <!-- Tab 3: 누적 관리 -->
+    <!-- Tab 3 -->
     <div class="panel hidden" id="t3">
       <div class="note-box">
-        <label><input type="checkbox" id="chkAutoExhaust" /> 0원 입고 완전일치 자동 소진(복원 가능)</label>
-        <span id="autoCandidateInfo">입고 후보: 0건</span>
-        <button id="btnClearDone">완료 이력 정리</button>
+        <div class="toolbar-left">
+          <label><input type="checkbox" id="chkAutoExhaust" /> 0원 입고 완전일치 자동 소진(복원 가능)</label>
+          <label><input type="checkbox" id="chkShowDone" /> 완료 이력 포함 보기</label>
+          <span id="autoCandidateInfo">입고 후보: 0건</span>
+        </div>
+        <div class="btn-row">
+          <button id="btnClearDone">완료 이력 삭제</button>
+        </div>
       </div>
       <table>
         <thead>
@@ -251,12 +272,14 @@
       </table>
     </div>
 
-    <!-- Tab 4: 예수금 대사 -->
+    <!-- Tab 4 -->
     <div class="panel hidden" id="t4">
       <div class="toolbar">
-        <label>전월 매출(에누리 5% 기준) <input type="number" id="prevSales" value="10000000" step="10000" style="width:130px" /></label>
-        <label>당월 매출에누리 합계 <input type="number" id="currRebateLine" value="500000" step="10000" style="width:130px" /></label>
-        <label>천년경영 예수금 잔액 <input type="number" id="erpDeposit" value="0" step="1000" style="width:130px" /></label>
+        <div class="toolbar-left">
+          <label>전월 매출(5% 기준) <input type="number" id="prevSales" value="10000000" step="10000" style="width:130px" /></label>
+          <label>당월 매출에누리 합계 <input type="number" id="currRebateLine" value="500000" step="10000" style="width:130px" /></label>
+          <label>천년경영 예수금 잔액 <input type="number" id="erpDeposit" value="0" step="1000" style="width:130px" /></label>
+        </div>
       </div>
       <table>
         <tbody id="tbodyRecon"></tbody>
@@ -265,140 +288,199 @@
   </div>
 
   <script>
-    const STORAGE_QUEUE = "goldentree_queue_v4";
-    const STORAGE_DICT = "goldentree_dict_v4";
+    const STORAGE_QUEUE = "goldentree_unshipped_queue_v2";
+    const STORAGE_DICT = "goldentree_match_dict_v2";
 
     let vendorRows = [];
     let erpRows = [];
-    let queueItems = JSON.parse(localStorage.getItem(STORAGE_QUEUE) || "[]");
-    let matchDict = JSON.parse(localStorage.getItem(STORAGE_DICT) || "{}");
+    let queueItems = loadJson(STORAGE_QUEUE, []);
+    let matchDict = loadJson(STORAGE_DICT, {});
 
+    function loadJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+    function saveJson(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+    }
+    function showError(msg) {
+      const el = document.getElementById("errBanner");
+      if (!msg) { el.style.display = "none"; el.textContent = ""; return; }
+      el.style.display = "block";
+      el.textContent = "오류: " + msg;
+    }
+    const toNum = (v) => {
+      if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+      const n = Number(String(v ?? "").replace(/,/g, "").trim());
+      return Number.isFinite(n) ? n : 0;
+    };
+    const fmt = (n) => Math.round(toNum(n)).toLocaleString("ko-KR");
     const normName = (s = "") =>
-      String(s).replace(/\[[^\]]*\]|\([^)]*\)|\*/g, " ").replace(/뚜레반|국내산|국산|수입/g, " ")
-        .toLowerCase().replace(/[^a-z0-9가-힣]/g, "").trim();
-
+      String(s)
+        .replace(/\[[^\]]*\]|\([^)]*\)|\*/g, " ")
+        .replace(/뚜레반|국내산|국산|수입/g, " ")
+        .toLowerCase()
+        .replace(/[^a-z0-9가-힣]/g, "")
+        .trim();
     const parseRatio = (ratioStr, qty) => {
       const m = String(ratioStr || "").trim().match(/^(\d+)\s*[:+]\s*(\d+)$/);
       if (!m) return 0;
-      const base = Number(m[1]), bonus = Number(m[2]);
+      const base = toNum(m[1]), bonus = toNum(m[2]);
       if (!base || qty < base) return 0;
       return Math.floor(qty / base) * bonus;
     };
+    const pickCol = (row, keys) => {
+      for (const k of keys) {
+        if (row[k] !== undefined && row[k] !== "") return row[k];
+      }
+      return "";
+    };
 
-    const fmt = (n) => Math.round(Number(n || 0)).toLocaleString("ko-KR");
+    function normalizeVendor(rows) {
+      return rows.map((r, idx) => {
+        const qty = toNum(pickCol(r, ["수량", "주문수량", "qty"]));
+        const price = toNum(pickCol(r, ["단가", "원단가", "price"]));
+        const rawAmt = pickCol(r, ["금액", "공급가액", "amount"]);
+        const amount = rawAmt === "" ? qty * price : toNum(rawAmt);
+        const note = String(pickCol(r, ["비고", "적요", "note"]) || "");
+        const holdType = /선매입|선매출/.test(note) ? "선매입" : "할증미출고";
+        return {
+          id: r.id || `v_${idx}`,
+          date: String(pickCol(r, ["날짜", "일자", "date"]) || "").slice(0, 10),
+          code: String(pickCol(r, ["품번", "상품코드", "코드", "code"]) || "").trim(),
+          name: String(pickCol(r, ["품명", "상품명", "name"]) || "").trim(),
+          spec: String(pickCol(r, ["규격", "spec"]) || "").trim(),
+          qty,
+          price,
+          amount,
+          ratio: String(pickCol(r, ["할증비율", "ratio"]) || ""),
+          hold: Boolean(r.hold || /미출고|선매입|선매출|이월/.test(note)),
+          holdType,
+          note
+        };
+      });
+    }
 
-    function parseSheet(file, cb) {
+    function normalizeErp(rows) {
+      return rows.map((r) => {
+        const qty = toNum(pickCol(r, ["수량", "qty"]));
+        const price = toNum(pickCol(r, ["단가", "price"]));
+        const rawAmt = pickCol(r, ["금액", "공급가액", "amount"]);
+        return {
+          date: String(pickCol(r, ["날짜", "일자", "date"]) || "").slice(0, 10),
+          code: String(pickCol(r, ["코드", "상품코드", "품번", "code"]) || "").trim(),
+          name: String(pickCol(r, ["상품명", "품명", "name"]) || "").trim(),
+          spec: String(pickCol(r, ["규격", "spec"]) || "").trim(),
+          qty,
+          price,
+          amount: rawAmt === "" ? qty * price : toNum(rawAmt)
+        };
+      });
+    }
+
+    function parseFile(file, cb) {
+      showError("");
       const reader = new FileReader();
       reader.onload = (e) => {
-        const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
-        const ws = wb.Sheets[wb.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json(ws, { defval: "" });
-        cb(rows, wb.SheetNames[0]);
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
+          const sheet = wb.SheetNames[0];
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheet], { defval: "" });
+          cb(rows, sheet);
+        } catch (err) {
+          showError("엑셀 파일을 읽는 중 문제가 발생했습니다: " + err.message);
+        }
       };
       reader.readAsArrayBuffer(file);
     }
 
-    function normalizeVendor(rows) {
-      return rows.map((r, idx) => ({
-        id: r.id || `v_${idx}_${Date.now()}`,
-        date: String(r.날짜 || r.date || "").slice(0, 10),
-        code: String(r.품번 || r.code || "").trim(),
-        name: String(r.품명 || r.상품명 || r.name || "").trim(),
-        spec: String(r.규격 || r.spec || "").trim(),
-        qty: Number(r.수량 || r.qty || 0),
-        price: Number(r.단가 || r.price || 0),
-        amount: Number(r.금액 || r.amount || (Number(r.수량 || 0) * Number(r.단가 || 0))),
-        ratio: String(r.할증비율 || r.ratio || ""),
-        hold: Boolean(r.hold || /미출고|선매입|선매출|이월/.test(String(r.비고 || ""))),
-        holdType: /선매입|선매출/.test(String(r.비고 || "")) ? "선매입" : "할증미출고",
-        note: String(r.비고 || r.note || "")
-      }));
-    }
+    function computeAll() {
+      try {
+        showError("");
+        const rCol = toNum(document.getElementById("rateCollect").value) / 100;
+        const rSal = toNum(document.getElementById("rateSales").value) / 100;
+        const rebateRate = rCol + rSal;
 
-    function normalizeErp(rows) {
-      return rows.map((r) => ({
-        date: String(r.날짜 || r.date || "").slice(0, 10),
-        code: String(r.코드 || r.품번 || r.code || "").trim(),
-        name: String(r.상품명 || r.품명 || r.name || "").trim(),
-        spec: String(r.규격 || r.spec || "").trim(),
-        qty: Number(r.수량 || r.qty || 0),
-        price: Number(r.단가 || r.price || 0),
-        amount: Number(r.금액 || r.amount || (Number(r.수량 || 0) * Number(r.단가 || 0)))
-      }));
-    }
+        let salesSum = 0, rebateSum = 0, finalSum = 0;
+        const computed = vendorRows.map((r) => {
+          const bonusQty = r.ratio ? parseRatio(r.ratio, r.qty) : 0;
+          const totalQty = r.qty + bonusQty;
+          const rowRebate = Math.round(r.amount * rebateRate);
+          const netAmt = r.amount - rowRebate;
+          const finalPrice = totalQty > 0 ? netAmt / totalQty : 0;
+          const finalAmt = r.qty > 0 && r.amount === 0 ? 0 : netAmt;
 
-    function computeClosing() {
-      const rCol = Number(document.getElementById("rateCollect").value || 0) / 100;
-      const rSal = Number(document.getElementById("rateSales").value || 0) / 100;
-      const rebateRate = rCol + rSal;
+          salesSum += r.amount;
+          rebateSum += rowRebate;
+          finalSum += finalAmt;
 
-      let salesSum = 0, rebateSum = 0, finalSum = 0;
-      const computed = vendorRows.map((r) => {
-        const bonusQty = r.ratio ? parseRatio(r.ratio, r.qty) : 0;
-        const totalQty = r.qty + bonusQty;
-        const unitRebate = r.price * rebateRate;
-        const finalPrice = r.price > 0 ? (r.price * (1 - rebateRate)) * (r.qty / (totalQty || 1)) : 0;
-        const finalAmt = r.amount === 0 && r.qty > 0 ? 0 : Math.round(finalPrice * totalQty);
-        const rowRebate = Math.round(r.amount * rebateRate);
+          return { ...r, bonusQty, totalQty, finalPrice, finalAmt, rowRebate };
+        });
 
-        salesSum += r.amount;
-        rebateSum += rowRebate;
-        finalSum += finalAmt;
+        // 0원 입고 자동 후보 감지 & 완전일치 자동 소진
+        const zeroReceipts = computed.filter((r) => r.qty > 0 && r.amount === 0 && !/반품/.test(r.note));
+        const autoExhaust = document.getElementById("chkAutoExhaust").checked;
+        let candidateCount = 0;
 
-        return { ...r, bonusQty, totalQty, unitRebate, finalPrice, finalAmt, rowRebate };
-      });
-
-      // 0원 입고 자동 후보 감지
-      const zeroReceipts = computed.filter((r) => r.qty > 0 && r.amount === 0 && !/반품/.test(r.note));
-      const autoExhaust = document.getElementById("chkAutoExhaust").checked;
-      let candidateCount = 0;
-
-      queueItems.forEach((q) => {
-        if (q.status !== "waiting") return;
-        const hit = zeroReceipts.find((z) =>
-          (q.code && z.code && q.code === z.code) || normName(q.name) === normName(z.name)
-        );
-        if (hit) {
-          candidateCount++;
-          q.candidateQty = hit.qty;
-          if (autoExhaust && hit.qty === q.qty) {
-            q.status = "done";
-            q.doneAt = hit.date || "자동소진";
+        queueItems.forEach((q) => {
+          if (q.status !== "waiting") return;
+          const hit = zeroReceipts.find((z) =>
+            (q.code && z.code && q.code === z.code) ||
+            (normName(q.name) && normName(q.name) === normName(z.name))
+          );
+          if (hit) {
+            candidateCount++;
+            q.candidateQty = hit.qty;
+            if (autoExhaust && hit.qty === q.qty) {
+              q.status = "done";
+              q.doneAt = hit.date || "자동소진";
+            }
+          } else {
+            q.candidateQty = 0;
           }
-        } else {
-          q.candidateQty = 0;
-        }
-      });
-      localStorage.setItem(STORAGE_QUEUE, JSON.stringify(queueItems));
-      document.getElementById("autoCandidateInfo").textContent = `입고 후보: ${candidateCount}건`;
+        });
+        saveJson(STORAGE_QUEUE, queueItems);
 
-      const queuePendingAmt = queueItems
-        .filter((q) => q.status === "waiting")
-        .reduce((s, q) => s + q.qty * q.price, 0);
-      const depositEst = rebateSum + queuePendingAmt;
+        const waitingItems = queueItems.filter((q) => q.status === "waiting");
+        const queuePendingAmt = waitingItems.reduce((s, q) => s + toNum(q.qty) * toNum(q.price), 0);
+        const depositEst = rebateSum + queuePendingAmt;
 
-      document.getElementById("kpiSales").textContent = fmt(salesSum);
-      document.getElementById("kpiRebate").textContent = fmt(rebateSum);
-      document.getElementById("kpiFinal").textContent = fmt(finalSum);
-      document.getElementById("kpiQueue").textContent = fmt(queuePendingAmt);
-      document.getElementById("kpiDeposit").textContent = fmt(depositEst);
+        document.getElementById("kpiSales").textContent = fmt(salesSum);
+        document.getElementById("kpiRebate").textContent = fmt(rebateSum);
+        document.getElementById("kpiRebateSub").textContent = `수금 ${toNum(document.getElementById("rateCollect").value)}% + 매출 ${toNum(document.getElementById("rateSales").value)}%`;
+        document.getElementById("kpiFinal").textContent = fmt(finalSum);
+        document.getElementById("kpiQueue").textContent = fmt(queuePendingAmt);
+        document.getElementById("kpiQueueSub").textContent = `대기 ${waitingItems.length}건`;
+        document.getElementById("kpiDeposit").textContent = fmt(depositEst);
+        document.getElementById("autoCandidateInfo").textContent = `입고 후보: ${candidateCount}건`;
 
-      renderClosing(computed);
-      renderCompare(computed);
-      renderQueue();
-      renderRecon(salesSum, rebateSum, queuePendingAmt, depositEst);
+        renderClosing(computed);
+        renderCompare(computed);
+        renderQueue();
+        renderRecon(rebateSum, queuePendingAmt, depositEst);
+      } catch (err) {
+        showError(err.message);
+      }
     }
 
     function renderClosing(rows) {
       const tb = document.getElementById("tbodyClosing");
+      if (!rows.length) {
+        tb.innerHTML = `<tr><td colspan="13" class="center">원장을 업로드하거나 상단 [샘플 불러오기]를 눌러주세요.</td></tr>`;
+        return;
+      }
       tb.innerHTML = rows.map((r, i) => `
         <tr>
-          <td class="center">${r.date}</td>
-          <td>${r.code}</td>
-          <td>${r.name}</td>
-          <td>${r.spec}</td>
+          <td class="center">${esc(r.date)}</td>
+          <td>${esc(r.code)}</td>
+          <td>${esc(r.name)}</td>
+          <td>${esc(r.spec)}</td>
           <td class="num">${fmt(r.qty)}</td>
-          <td><input type="text" value="${r.ratio}" placeholder="예: 10:1" style="width:68px" onchange="setRatio(${i}, this.value)" /></td>
+          <td><input type="text" value="${esc(r.ratio)}" placeholder="10:1" style="width:68px" onchange="setRatio(${i}, this.value)" /></td>
           <td class="num">+${fmt(r.bonusQty)}</td>
           <td class="num">${fmt(r.totalQty)}</td>
           <td class="num">${fmt(r.price)}</td>
@@ -406,41 +488,41 @@
           <td class="num">${fmt(r.finalAmt)}</td>
           <td class="center">
             <input type="checkbox" ${r.hold ? "checked" : ""} onchange="toggleHold(${i}, this.checked)" />
-            ${r.hold ? `<span class="badge wait">${r.holdType}</span>` : ""}
+            ${r.hold ? `<span class="badge wait">${esc(r.holdType)}</span>` : ""}
           </td>
-          <td>${r.note}</td>
+          <td>${esc(r.note)}</td>
         </tr>
       `).join("");
     }
 
     function renderCompare(vendorComputed) {
       const onlyDiff = document.getElementById("chkOnlyDiff").checked;
+      const kw = document.getElementById("searchCompare").value.trim().toLowerCase();
       const groups = new Map();
 
       const keyOf = (item) => {
         const n = normName(item.name);
         if (matchDict[n]) return matchDict[n];
-        return item.code || n;
+        return item.code || n || item.name;
       };
 
       vendorComputed.forEach((v) => {
         const k = keyOf(v);
-        if (!groups.has(k)) groups.set(k, { name: `${v.name} ${v.spec}`.trim(), vRows: [], eRows: [] });
+        if (!groups.has(k)) groups.set(k, { label: `${v.name} ${v.spec}`.trim(), vRows: [], eRows: [] });
         const g = groups.get(k);
-        g.vRows.push({ qty: v.totalQty, amt: v.finalAmt, date: v.date, price: v.finalPrice });
+        g.vRows.push({ qty: v.totalQty, amt: v.finalAmt });
       });
 
       erpRows.forEach((e) => {
         const k = keyOf(e);
-        if (!groups.has(k)) groups.set(k, { name: `${e.name} ${e.spec}`.trim(), vRows: [], eRows: [] });
+        if (!groups.has(k)) groups.set(k, { label: `${e.name} ${e.spec}`.trim(), vRows: [], eRows: [] });
         const g = groups.get(k);
-        g.eRows.push({ qty: e.qty, amt: e.amount, date: e.date, price: e.price });
+        g.eRows.push({ qty: e.qty, amt: e.amount });
       });
 
-      const tb = document.getElementById("tbodyCompare");
       const html = [];
-
       groups.forEach((g) => {
+        if (kw && !g.label.toLowerCase().includes(kw)) return;
         const vQty = g.vRows.reduce((s, r) => s + r.qty, 0);
         const eQty = g.eRows.reduce((s, r) => s + r.qty, 0);
         const vAmt = g.vRows.reduce((s, r) => s + r.amt, 0);
@@ -448,14 +530,14 @@
         const qDiff = vQty - eQty;
         const aDiff = vAmt - eAmt;
         const isDiff = qDiff !== 0 || Math.abs(aDiff) > 50;
-        const isMulti = g.eRows.length > 1 || g.vRows.length > 1;
+        const isMulti = g.eRows.length > 1;
 
         if (onlyDiff && !isDiff) return;
 
         if (!isMulti) {
           html.push(`
             <tr class="${isDiff ? "diff-row" : ""}">
-              <td>${g.name}</td>
+              <td>${esc(g.label)}</td>
               <td class="num">${fmt(vQty)}</td>
               <td class="num">${fmt(eQty)}</td>
               <td class="num">${fmt(qDiff)}</td>
@@ -466,11 +548,11 @@
             </tr>
           `);
         } else {
-          const span = Math.max(g.eRows.length, 1);
-          const firstE = g.eRows[0] || { qty: 0, amt: 0 };
+          const span = g.eRows.length;
+          const firstE = g.eRows[0];
           html.push(`
             <tr class="diff-row">
-              <td rowspan="${span}">${g.name}</td>
+              <td rowspan="${span}">${esc(g.label)}</td>
               <td class="num">${fmt(vQty)}</td>
               <td class="num">${fmt(firstE.qty)}</td>
               <td class="num">${fmt(vQty - firstE.qty)}</td>
@@ -507,35 +589,45 @@
         }
       });
 
-      tb.innerHTML = html.join("") || `<tr><td colspan="8" class="center">표시할 데이터가 없습니다.</td></tr>`;
+      document.getElementById("tbodyCompare").innerHTML =
+        html.join("") || `<tr><td colspan="8" class="center">표시할 비교 데이터가 없습니다.</td></tr>`;
     }
 
     function renderQueue() {
+      const showDone = document.getElementById("chkShowDone").checked;
+      const list = queueItems
+        .map((q, idx) => ({ q, idx }))
+        .filter(({ q }) => showDone || q.status === "waiting");
+
       const tb = document.getElementById("tbodyQueue");
-      tb.innerHTML = queueItems.map((q, idx) => `
+      if (!list.length) {
+        tb.innerHTML = `<tr><td colspan="10" class="center">누적 대기 항목이 없습니다.</td></tr>`;
+        return;
+      }
+      tb.innerHTML = list.map(({ q, idx }) => `
         <tr>
-          <td><span class="badge wait">${q.type}</span> ${q.status === "done" ? '<span class="badge ok">완료</span>' : ""}</td>
-          <td class="center">${q.month}</td>
-          <td>${q.code}</td>
-          <td>${q.name}</td>
-          <td>${q.spec}</td>
+          <td><span class="badge wait">${esc(q.type || "할증미출고")}</span> ${q.status === "done" ? '<span class="badge ok">완료</span>' : ""}</td>
+          <td class="center">${esc(q.month || "")}</td>
+          <td>${esc(q.code || "")}</td>
+          <td>${esc(q.name || "")}</td>
+          <td>${esc(q.spec || "")}</td>
           <td class="num">${fmt(q.qty)}</td>
           <td class="num">${fmt(q.price)}</td>
-          <td class="num">${fmt(q.qty * q.price)}</td>
-          <td class="center">${q.candidateQty ? `<span class="badge ok">0원 ${q.candidateQty}개 감지</span>` : "-"}</td>
+          <td class="num">${fmt(toNum(q.qty) * toNum(q.price))}</td>
+          <td class="center">${q.candidateQty ? `<span class="badge ok">0원 ${fmt(q.candidateQty)}개</span>` : "-"}</td>
           <td class="center">
             ${q.status === "waiting"
               ? `<button onclick="markDone(${idx})">입고완료(지우기)</button>`
               : `<button onclick="restoreQueue(${idx})">복원</button>`}
           </td>
         </tr>
-      `).join("") || `<tr><td colspan="10" class="center">누적 대기 항목이 없습니다.</td></tr>`;
+      `).join("");
     }
 
-    function renderRecon(salesSum, rebateSum, queuePendingAmt, depositEst) {
-      const prevSales = Number(document.getElementById("prevSales").value || 0);
-      const currRebateLine = Number(document.getElementById("currRebateLine").value || 0);
-      const erpDeposit = Number(document.getElementById("erpDeposit").value || 0);
+    function renderRecon(rebateSum, queuePendingAmt, depositEst) {
+      const prevSales = toNum(document.getElementById("prevSales").value);
+      const currRebateLine = toNum(document.getElementById("currRebateLine").value);
+      const erpDeposit = toNum(document.getElementById("erpDeposit").value);
       const expected5 = Math.round(prevSales * 0.05);
 
       document.getElementById("tbodyRecon").innerHTML = `
@@ -547,26 +639,47 @@
       `;
     }
 
-    window.setRatio = (idx, val) => { vendorRows[idx].ratio = val; computeClosing(); };
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    window.setRatio = (idx, val) => {
+      if (!vendorRows[idx]) return;
+      vendorRows[idx].ratio = val;
+      computeAll();
+    };
     window.toggleHold = (idx, checked) => {
       const r = vendorRows[idx];
+      if (!r) return;
       r.hold = checked;
       if (checked) {
-        const exists = queueItems.some((q) => q.status === "waiting" && q.code === r.code && q.month === r.date.slice(0, 7));
+        const month = r.date.slice(0, 7) || "2026-12";
+        const exists = queueItems.some((q) => q.status === "waiting" && q.code === r.code && q.month === month);
         if (!exists) {
-          const bonus = parseRatio(r.ratio, r.qty) || r.qty;
+          const qty = parseRatio(r.ratio, r.qty) || r.qty;
           queueItems.push({
             type: r.holdType || "할증미출고",
-            month: r.date.slice(0, 7) || "2026-12",
-            code: r.code, name: r.name, spec: r.spec,
-            qty: bonus, price: r.price, status: "waiting"
+            month, code: r.code, name: r.name, spec: r.spec,
+            qty, price: r.price, status: "waiting"
           });
         }
       }
-      computeClosing();
+      computeAll();
     };
-    window.markDone = (idx) => { queueItems[idx].status = "done"; computeClosing(); };
-    window.restoreQueue = (idx) => { queueItems[idx].status = "waiting"; computeClosing(); };
+    window.markDone = (idx) => {
+      if (!queueItems[idx]) return;
+      queueItems[idx].status = "done";
+      computeAll();
+    };
+    window.restoreQueue = (idx) => {
+      if (!queueItems[idx]) return;
+      queueItems[idx].status = "waiting";
+      computeAll();
+    };
 
     document.querySelectorAll(".tab").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -579,31 +692,43 @@
       });
     });
 
-    ["rateCollect", "rateSales", "chkOnlyDiff", "dateTol", "chkAutoExhaust", "prevSales", "currRebateLine", "erpDeposit"]
-      .forEach((id) => document.getElementById(id).addEventListener("change", computeClosing));
+    ["rateCollect", "rateSales", "chkOnlyDiff", "searchCompare", "chkAutoExhaust", "chkShowDone", "prevSales", "currRebateLine", "erpDeposit"]
+      .forEach((id) => {
+        const el = document.getElementById(id);
+        el.addEventListener(el.type === "text" ? "input" : "change", computeAll);
+      });
 
     document.getElementById("btnClearDone").addEventListener("click", () => {
       queueItems = queueItems.filter((q) => q.status !== "done");
-      computeClosing();
+      computeAll();
+    });
+
+    document.getElementById("btnResetStorage").addEventListener("click", () => {
+      if (!confirm("미출고·선매입 누적 데이터와 매칭 사전을 초기화할까요?")) return;
+      queueItems = [];
+      matchDict = {};
+      saveJson(STORAGE_QUEUE, queueItems);
+      saveJson(STORAGE_DICT, matchDict);
+      computeAll();
     });
 
     document.getElementById("fileVendor").addEventListener("change", (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      parseSheet(f, (rows, sheet) => {
+      parseFile(f, (rows, sheet) => {
         vendorRows = normalizeVendor(rows);
         document.getElementById("metaVendor").textContent = `${f.name} (${sheet}, ${vendorRows.length}행)`;
-        computeClosing();
+        computeAll();
       });
     });
 
     document.getElementById("fileErp").addEventListener("change", (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      parseSheet(f, (rows, sheet) => {
+      parseFile(f, (rows, sheet) => {
         erpRows = normalizeErp(rows);
         document.getElementById("metaErp").textContent = `${f.name} (${sheet}, ${erpRows.length}행)`;
-        computeClosing();
+        computeAll();
       });
     });
 
@@ -615,10 +740,10 @@
         { 날짜: "2026-12-12", 품번: "200010", 품명: "찹쌀가루", 규격: "1kg", 수량: 50, 단가: 80, 금액: 4000, 할증비율: "", 비고: "" }
       ]);
       erpRows = normalizeErp([
-        { 날짜: "2026-12-03", 코드: "130014", 상품명: "명품쇠고기참맛다시 1kg", 규격: "1kg", 수량: 66, 단가: 5700, 금액: 376200 },
-        { 날짜: "2026-12-05", 코드: "110001", 상품명: "뉴슈가 1kg", 규격: "1kg", 수량: 50, 단가: 70, 금액: 3500 },
-        { 날짜: "2026-12-18", 코드: "110001", 상품명: "뉴슈가 1kg", 규격: "1kg", 수량: 50, 단가: 74, 금액: 3700 },
-        { 날짜: "2026-12-12", 코드: "200010", 상품명: "찹쌀가루 1kg", 규격: "1kg", 수량: 50, 단가: 80, 금액: 4000 }
+        { 날짜: "2026-12-03", 코드: "130014", 상품명: "명품쇠고기참맛다시", 규격: "1kg", 수량: 66, 단가: 5700, 금액: 376200 },
+        { 날짜: "2026-12-05", 코드: "110001", 상품명: "뉴슈가", 규격: "1kg", 수량: 50, 단가: 70, 금액: 3500 },
+        { 날짜: "2026-12-18", 코드: "110001", 상품명: "뉴슈가", 규격: "1kg", 수량: 50, 단가: 74, 금액: 3700 },
+        { 날짜: "2026-12-12", 코드: "200010", 상품명: "찹쌀가루", 규격: "1kg", 수량: 50, 단가: 80, 금액: 4000 }
       ]);
       if (!queueItems.length) {
         queueItems = [
@@ -628,17 +753,22 @@
       }
       document.getElementById("metaVendor").textContent = "샘플 원장 (4행)";
       document.getElementById("metaErp").textContent = "샘플 천년경영 (4행)";
-      computeClosing();
+      computeAll();
     });
 
     document.getElementById("btnExport").addEventListener("click", () => {
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vendorRows), "마감장");
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(queueItems), "미출고_선매입_누적");
-      XLSX.writeFile(wb, `더골든트리_뚜레반_마감_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      try {
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vendorRows), "마감장");
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(erpRows), "천년경영_원본");
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(queueItems), "미출고_선매입_누적");
+        XLSX.writeFile(wb, `더골든트리_뚜레반_마감_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      } catch (err) {
+        showError("엑셀 내보내기 실패: " + err.message);
+      }
     });
 
-    computeClosing();
+    computeAll();
   </script>
 </body>
 </html>
