@@ -1031,6 +1031,17 @@
     ["rateCol","rateSal","chkHideZero","chkExcludePallet","dateTol","chkOnlyDiff","chkRebateCmp","chkAutoExhaust","prevSupply","prevExpectedRebate","currEnuriSupply","currEnuriAmt","erpDeposit"]
       .forEach((id) => document.getElementById(id).addEventListener("change", renderAll));
 
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.tab;
+        ["t1", "t2", "t3", "t4"].forEach((id) => {
+          document.getElementById(id).classList.toggle("hidden", id !== target);
+        });
+      });
+    });
+
     sheetSelect.addEventListener("change", (e) => {
       if (!lastWorkbook) return;
       vendorRows = parseVendorSheet(lastWorkbook, e.target.value);
