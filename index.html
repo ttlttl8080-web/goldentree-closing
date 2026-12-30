@@ -263,7 +263,7 @@
       </div>
       <table>
         <thead>
-          <tr><th>구분</th><th>등록월</th><th>품번</th><th>품명</th><th>규격</th><th>수량</th><th>단가</th><th>금액</th><th>후보</th><th>처리</th></tr>
+          <tr><th>구분</th><th>등록월</th><th>품번</th><th>품명</th><th>규격</th><th>수량</th><th>단가</th><th>금액</th><th>메모</th><th>후보</th><th>처리</th></tr>
         </thead>
         <tbody id="tbQueue"></tbody>
       </table>
@@ -540,10 +540,10 @@
         // 미입고 수량 반영 (부분입고 / 미입고 시 당월 실입고 수량에서 차감)
         const shipStatus = r.shipStatus || (r.hold ? "unshipped" : "in");
         const unshippedMain = shipStatus === "in" ? 0 : (shipStatus === "unshipped" ? r.qty : Math.min(r.qty, Math.max(0, num(r.unshippedMain))));
-        const unshippedBonus = shipStatus === "in" ? 0 : (shipStatus === "unshipped" ? bonus : Math.min(bonus, Math.max(0, num(r.unshippedBonus))));
+        const unshippedBonus = shipStatus === "in" ? 0 : (shipStatus === "unshipped" ? bonus : Math.max(0, num(r.unshippedBonus)));
         const totalQty = r.isZero
           ? Math.max(0, r.qty - unshippedMain)
-          : Math.max(0, grossQty - unshippedMain - unshippedBonus);
+          : Math.max(0, grossQty - unshippedMain - Math.min(bonus, unshippedBonus));
 
         // 과/면세 판별 및 원단가(VAT 포함가) 기준 장려금 계산 (10·11월 원장 5% 검증 기준)
         const colRate = num(rateCol.value) / 100;
@@ -642,7 +642,7 @@
             <td class="num">${fmt(r.price)}</td>
             <td class="num">${fmt(r.finalPrice)}</td>
             <td class="num">${fmt(r.finalAmt)}</td>
-            <td><input type="text" value="${esc(r.note)}" placeholder="업체 설명" style="width:110px;font-size:11px;padding:2px 4px;" onchange="updateRowNote(${realIdx}, this.value)" /></td>
+            <td><input type="text" value="${esc(r.note)}" placeholder="${r.isZero && r.isAutoMatchedZero ? "본품 합산분(중복주의)" : "업체 설명"}" style="width:120px;font-size:11px;padding:2px 4px;" onchange="updateRowNote(${realIdx}, this.value)" /></td>
           </tr>
         `;
       }).join("") : `<tr><td colspan="13" class="center">원장을 업로드하거나 샘플 데이터 보기를 눌러주세요.</td></tr>`;
@@ -657,7 +657,7 @@
       if (!r) return;
       r.shipStatus = status;
       r.hold = (status !== "in");
-      const bonusQty = r.isZero ? 0 : parseRatio(r.ratio, r.qty);
+      const bonusQty = r.isZero ? 0 : (r.ratio ? parseRatio(r.ratio, r.qty) : Math.max(0, num(r.unshippedBonus)));
 
       if (status === "in") {
         r.unshippedMain = 0;
@@ -695,12 +695,13 @@
       const r = vendorRows[i];
       if (!r) return;
       const month = r.date ? r.date.slice(0, 7) : "2026-11";
-      const srcKey = `${r.date || ""}|${r.code || ""}|${r.name || ""}`;
+      const srcKey = `${r.date || ""}|${r.code || ""}|${r.name || ""}|${r.isZero ? "zero" : "main"}|${r.qty}`;
 
-      // 장려금 + 할증이 선반영된 최종단가 계산
+      // 장려금 + 할증이 선반영된 최종단가 계산 (수동 할증 미출고 수량도 grossQty에 반영)
       const colRate = num(rateCol.value) / 100;
       const salRate = num(rateSal.value) / 100;
-      const bonusQty = r.isZero ? 0 : (r.ratio ? parseRatio(r.ratio, r.qty) : 0);
+      const ratioBonus = r.isZero ? 0 : (r.ratio ? parseRatio(r.ratio, r.qty) : 0);
+      const bonusQty = r.isZero ? 0 : Math.max(ratioBonus, num(r.unshippedBonus));
       const grossQty = r.isZero ? r.qty : (r.qty + bonusQty);
       const netUnitPrice = r.price * (1 - colRate - salRate);
       const finalUnitPrice = (!r.isZero && grossQty > 0)
@@ -710,7 +711,10 @@
       // 기존 동일 행에서 자동 등록된 대기 항목 정리 후 재등록
       queueItems = queueItems.filter((q) => !(q.status === "waiting" && q.srcKey === srcKey));
 
-      if (r.shipStatus === "in") return;
+      if (r.shipStatus === "in" && !r.hold) {
+        try { localStorage.setItem(Q_KEY, JSON.stringify(queueItems)); } catch {}
+        return;
+      }
 
       if (r.unshippedMain > 0) {
         queueItems.push({
@@ -732,6 +736,7 @@
           note: r.note || "", status: "waiting"
         });
       }
+      try { localStorage.setItem(Q_KEY, JSON.stringify(queueItems)); } catch {}
     }
 
     window.toggleHold = (i) => {
@@ -782,6 +787,26 @@
         price: Math.round(e.price),
         used: false
       }));
+
+      // 동일 날짜 + 동일 품번(또는 정규화 품명+규격)으로 쪼개져 들어온 천년경영 입고 행을 합산
+      const mergedErpMap = new Map();
+      const eListMerged = [];
+      eList.forEach((e) => {
+        const key = `${normDate(e.date) || e.date}|${(e.code || "").trim()}|${norm(e.name)}|${norm(e.spec)}`;
+        if (!mergedErpMap.has(key)) {
+          const cloned = { ...e, _amtSum: e.qty * e.price, _count: 1 };
+          mergedErpMap.set(key, cloned);
+          eListMerged.push(cloned);
+        } else {
+          const prev = mergedErpMap.get(key);
+          prev.qty += e.qty;
+          prev._amtSum += e.qty * e.price;
+          prev._count += 1;
+          prev.price = prev.qty > 0 ? Math.round(prev._amtSum / prev.qty) : prev.price;
+        }
+      });
+      eList.length = 0;
+      eListMerged.forEach((e) => eList.push(e));
 
       const calcSim = (v, e) => {
         if (manualMatches[vMatchKey(v)] && manualMatches[vMatchKey(v)] === eMatchKey(e)) return 100;
@@ -964,15 +989,32 @@
     }
 
     function renderQueue() {
-      tbQueue.innerHTML = queueItems.length ? queueItems.map((q, i) => `
+      const waitList = queueItems.filter((q) => q.status === "waiting");
+      const waitQtySum = waitList.reduce((s, q) => s + num(q.qty), 0);
+      const waitAmtSum = waitList.reduce((s, q) => s + (num(q.qty) * num(q.price)), 0);
+
+      const rowsHtml = queueItems.length ? queueItems.map((q, i) => `
         <tr>
           <td><span class="badge wait">${esc(q.type || "할증미출고")}</span> ${q.status==="done"?'<span class="badge ok">완료</span>':""}</td>
           <td class="center">${esc(q.month)}</td><td>${esc(q.code)}</td><td>${esc(q.name)}</td><td>${esc(q.spec)}</td>
-          <td class="num">${fmt(q.qty)}</td><td class="num">${fmt(q.price)}</td><td class="num">${fmt(q.qty*q.price)}</td>
+          <td class="num">${fmt(q.qty)}</td><td class="num">${fmt(q.price)}</td><td class="num">${fmt(num(q.qty)*num(q.price))}</td>
+          <td>${esc(q.note || "-")}</td>
           <td class="center">${q.cand ? `<span class="badge ok">0원 ${q.cand}개</span>` : "-"}</td>
           <td class="center">${q.status==="waiting"?`<button type="button" onclick="queueItems[${i}].status='done';renderAll()">완료</button>`:`<button type="button" onclick="queueItems[${i}].status='waiting';renderAll()">복원</button>`}</td>
         </tr>
-      `).join("") : `<tr><td colspan="10" class="center">누적 항목 없음</td></tr>`;
+      `).join("") : `<tr><td colspan="11" class="center">누적 항목 없음</td></tr>`;
+
+      const totalHtml = waitList.length ? `
+        <tr class="subtotal">
+          <td colspan="5" class="center">대기중 합계 (${waitList.length}건)</td>
+          <td class="num">${fmt(waitQtySum)}</td>
+          <td class="center">-</td>
+          <td class="num">${fmt(waitAmtSum)}</td>
+          <td colspan="3" class="center">남은 예수금에 합산됨</td>
+        </tr>
+      ` : "";
+
+      tbQueue.innerHTML = rowsHtml + totalHtml;
     }
 
     function renderRecon(rebateSum, qAmt, depositEst) {
@@ -994,10 +1036,9 @@
       tbRecon.innerHTML = `
         <tr><th>대사 항목</th><th>금액</th><th>검증 비고 / 상태</th></tr>
         <tr><td>전월 상품 공급가 (VAT 제외)</td><td class="num">${fmt(pSup)}</td><td>10월 원장 기준 10,839,010원</td></tr>
-        <tr><td>전월 상품 공급가 × 5% (예상 에누리)</td><td class="num">${fmt(exp5)}</td><td>차액(예상 - 실제 공급가): <b>${fmt(diffEnuri)}원</b></td></tr>
-        <tr><td>당월 매출에누리 공급가 합계</td><td class="num">${fmt(curE)}</td><td>공급가 기준 에누리</td></tr>
-        <tr><td>전월 저장 예상 장려금 (VAT 포함)</td><td class="num">${fmt(prevExpReb)}</td><td>11월 작업분 자동 불러오기/수동 입력</td></tr>
-        <tr><td>당월 매출에누리 총액 (VAT 포함)</td><td class="num">${fmt(curEAmt)}</td><td>차액(전월 예상 - 당월 에누리): <b>${fmt(diffReb)}원</b> ${rebBadge}</td></tr>
+        <tr><td>전월 상품 공급가 × 5% (예상 에누리)</td><td class="num">${fmt(exp5)}</td><td>차액(예상 - 실제 공급가): <b>${fmt(diffEnuri)}원</b> ${Math.abs(diffEnuri) <= 10000 ? '<span class="badge ok">정상 일치</span>' : '<span class="badge bad">확인 필요</span>'}</td></tr>
+        <tr><td>당월 매출에누리 공급가 합계 (검증 기준)</td><td class="num">${fmt(curE)}</td><td>공급가 기준 실제 에누리 (541,948원 기준)</td></tr>
+        <tr><td>전월 저장 예상 장려금</td><td class="num">${fmt(prevExpReb)}</td><td>11월 작업분 자동 불러오기/수동 입력</td></tr>
         <tr><td>당월 예상 선장려금 + 미출고·선매입 누적</td><td class="num">${fmt(depositEst)}</td><td>장려금 ${fmt(rebateSum)} + 누적 ${fmt(qAmt)}</td></tr>
         <tr class="subtotal"><td>천년경영 예수금 대비 차액</td><td class="num">${fmt(depositEst - erpD)}</td><td>예상 예수금 - 천년경영 잔액</td></tr>
       `;
